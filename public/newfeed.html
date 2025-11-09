@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Create New Feed</title>
+  <style>
+    body { font-family: Arial, sans-serif; padding: 20px; }
+    form { max-width: 600px; margin: auto; }
+    .section { margin-bottom: 20px; padding: 15px; border: 1px solid #ddd; }
+    .form-group { margin-bottom: 10px; }
+    label { display: block; margin-bottom: 5px; }
+    input, select { width: 100%; padding: 8px; margin-bottom: 10px; }
+    .checkbox-group { display: flex; align-items: center; gap: 10px; }
+    .checkbox-group input { width: auto; }
+  </style>
+</head>
+<body>
+
+  <form id="feedForm">
+    <div class="section">
+      <h3>Basic Information</h3>
+      <input type="text" id="title" placeholder="Feed Title" required>
+      <div class="checkbox-group">
+        <input type="checkbox" id="strictMode">
+        <label for="strictMode">Strict Mode</label>
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>Job Requirements</h3>
+      <select id="experienceLevel" required>
+        <option value="">Select Experience Level</option>
+        <option value="Entry level">Entry Level</option>
+        <option value="Intermediate">Intermediate</option>
+        <option value="Expert">Expert</option>
+      </select>
+
+      <select id="projectType">
+        <option value="">Select Project Type</option>
+        <option value="One-time project">One-time Project</option>
+        <option value="Ongoing project">Ongoing Project</option>
+        <option value="Complex project">Complex Project</option>
+      </select>
+
+      <select id="workType" required>
+        <option value="">Select Work Type</option>
+        <option value="Both Fixed and Hourly">Both Fixed and Hourly</option>
+        <option value="Hourly">Hourly Only</option>
+        <option value="Fixed-price">Fixed Price Only</option>
+      </select>
+    </div>
+
+    <div class="section">
+      <h3>Budget Settings</h3>
+      <div class="form-group">
+        <label>Hourly Rate Range:</label>
+        <input type="number" id="hourlyRateMin" placeholder="Min Rate" min="0">
+        <input type="number" id="hourlyRateMax" placeholder="Max Rate" min="0">
+      </div>
+      <div class="form-group">
+        <label>Fixed Price Range:</label>
+        <input type="number" id="fixedPriceMin" placeholder="Min Price" min="0">
+        <input type="number" id="fixedPriceMax" placeholder="Max Price" min="0">
+      </div>
+    </div>
+
+    <div class="section">
+      <h3>Skills & Categories</h3>
+      <input type="text" id="requiredSkills" placeholder="Required Skills (comma-separated)">
+      <input type="text" id="excludedSkills" placeholder="Excluded Skills (comma-separated)">
+      <input type="text" id="categories" placeholder="Categories (comma-separated)">
+    </div>
+
+    <div class="section">
+      <h3>Client Requirements</h3>
+      <div class="form-group">
+        <label>Minimum Client Rating:</label>
+        <input type="number" id="minRating" min="0" max="5" step="0.1">
+      </div>
+      <div class="form-group">
+        <label>Minimum Reviews:</label>
+        <input type="number" id="minReviews" min="0">
+      </div>
+      <div class="checkbox-group">
+        <input type="checkbox" id="paymentVerified">
+        <label for="paymentVerified">Payment Verified Only</label>
+      </div>
+      <div class="checkbox-group">
+        <input type="checkbox" id="enterpriseOnly">
+        <label for="enterpriseOnly">Enterprise Clients Only</label>
+      </div>
+      <input type="text" id="preferredLocations" placeholder="Preferred Locations (comma-separated)">
+      <input type="text" id="excludedLocations" placeholder="Excluded Locations (comma-separated)">
+    </div>
+
+    <button type="submit">Create Feed</button>
+  </form>
+
+  <pre id="responseOutput"></pre>
+
+  <script async src="https://telegram.org/js/telegram-web-app.js"></script>
+  <script>
+    document.addEventListener("DOMContentLoaded", () => {
+      
+      document.getElementById("feedForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+        const tg = window.Telegram?.WebApp;
+        let telegramId = tg?.initDataUnsafe?.user?.id;
+
+        const splitCommas = str => str.split(',').map(s => s.trim()).filter(Boolean);
+
+        const feedData = {
+          title: document.getElementById("title").value.trim(),
+          strictMode: document.getElementById("strictMode").checked,
+          telegramId: telegramId,
+          jobFilter: {
+            experienceLevel: document.getElementById("experienceLevel").value,
+            paymentDetails: {
+              workType: document.getElementById("workType").value,
+              price: {
+                min: Number(document.getElementById("hourlyRateMin").value) || 0,
+                max: Number(document.getElementById("hourlyRateMax").value) || 0,
+                fixed: Number(document.getElementById("fixedPriceMin").value) || 0
+              }
+            },
+            projectType: document.getElementById("projectType").value,
+            requiredSkills: splitCommas(document.getElementById("requiredSkills").value),
+            excludedSkills: splitCommas(document.getElementById("excludedSkills").value),
+            categories: splitCommas(document.getElementById("categories").value),
+            budget: {
+              hourlyRate: {
+                min: Number(document.getElementById("hourlyRateMin").value) || 0,
+                max: Number(document.getElementById("hourlyRateMax").value) || 0
+              },
+              fixedPrice: {
+                min: Number(document.getElementById("fixedPriceMin").value) || 0,
+                max: Number(document.getElementById("fixedPriceMax").value) || 0
+              }
+            },
+            clientPreferences: {
+              minRating: Number(document.getElementById("minRating").value) || 0,
+              minReviews: Number(document.getElementById("minReviews").value) || 0,
+              paymentVerified: document.getElementById("paymentVerified").checked,
+              enterpriseOnly: document.getElementById("enterpriseOnly").checked,
+              preferredLocations: splitCommas(document.getElementById("preferredLocations").value),
+              excludedLocations: splitCommas(document.getElementById("excludedLocations").value)
+            }
+          }
+        };
+
+        try {
+          const response = await fetch("/api/v1/feeds", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(feedData)
+          });
+
+          const result = await response.json();
+          document.getElementById("responseOutput").innerText = JSON.stringify(result, null, 2);
+          console.log("POST Response:", result);
+
+          if (tg) {
+            tg.sendData("Feed created successfully");
+            tg.close();
+          }
+
+        } catch (error) {
+          console.error("POST Error:", error);
+          document.getElementById("responseOutput").innerText = `Error: ${error.message}`;
+        }
+      });
+    });
+  </script>
+
+</body>
+</html>
