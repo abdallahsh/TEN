@@ -23,7 +23,7 @@ const app = express();
 
 // CORS configuration
 app.use(cors({
-  origin: ['http://localhost:5173', 'https://1da9-156-199-1-129.ngrok-free.app'],
+  origin: ['http://localhost:5173', 'https://ec2-13-61-190-253.eu-north-1.compute.amazonaws.com'],
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
   allowedHeaders: ['Content-Type', 'Accept', 'Authorization'],
@@ -98,20 +98,10 @@ const startServer = async () => {
         notificationService.start();
         subscriptionWorkflow.start();        
         let port = PORT;
-        const server = app.listen(port, async () => {
-            console.log(`Server running at http://localhost:${port}`);
-        }).on('error', (err) => {
-            if (err.code === 'EADDRINUSE') {
-                console.log(`Port ${port} is busy, trying port ${port + 1}`);
-                port++;
-                server.listen(port);
-            } else {
-                console.error("Server startup failed:", err);
-                process.exit(1);
-            }
-        });
-
-    } catch (error) {
+       const server = app.listen(port, '0.0.0.0', async () => {
+          console.log(`Server running at http://0.0.0.0:${port}`);
+  });
+ } catch (error) {
         console.error("Server startup failed:", error);
         process.exit(1);
     }
