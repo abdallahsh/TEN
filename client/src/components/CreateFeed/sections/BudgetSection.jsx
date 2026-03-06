@@ -61,22 +61,32 @@ const BudgetSection = ({ formData, handleInputChange }) => {
             <SimpleGrid columns={2} spacing={4}>
               <FormControl>
                 <FormLabel>Min Rate</FormLabel>
-                <NumberInput min={0}>
-                  <NumberInputField
-                    name="jobFilter.budget.hourlyRate.min"
-                    value={formData.jobFilter.budget.hourlyRate.min}
-                    onChange={handleInputChange}
-                  />
+                <NumberInput
+                  min={0}
+                  value={formData.jobFilter.budget.hourlyRate.min || 0}
+                  onChange={(valueString) => handleInputChange({
+                    target: {
+                      name: 'jobFilter.budget.hourlyRate.min',
+                      value: valueString ? parseFloat(valueString) : 0
+                    }
+                  })}
+                >
+                  <NumberInputField />
                 </NumberInput>
               </FormControl>
               <FormControl>
                 <FormLabel>Max Rate</FormLabel>
-                <NumberInput min={0}>
-                  <NumberInputField
-                    name="jobFilter.budget.hourlyRate.max"
-                    value={formData.jobFilter.budget.hourlyRate.max}
-                    onChange={handleInputChange}
-                  />
+                <NumberInput
+                  min={0}
+                  value={formData.jobFilter.budget.hourlyRate.max || 0}
+                  onChange={(valueString) => handleInputChange({
+                    target: {
+                      name: 'jobFilter.budget.hourlyRate.max',
+                      value: valueString ? parseFloat(valueString) : 0
+                    }
+                  })}
+                >
+                  <NumberInputField />
                 </NumberInput>
               </FormControl>
             </SimpleGrid>
@@ -90,22 +100,32 @@ const BudgetSection = ({ formData, handleInputChange }) => {
             <SimpleGrid columns={2} spacing={4}>
               <FormControl>
                 <FormLabel>Min Price</FormLabel>
-                <NumberInput min={0}>
-                  <NumberInputField
-                    name="jobFilter.budget.fixedPrice.min"
-                    value={formData.jobFilter.budget.fixedPrice.min}
-                    onChange={handleInputChange}
-                  />
+                <NumberInput
+                  min={0}
+                  value={formData.jobFilter.budget.fixedPrice.min || 0}
+                  onChange={(valueString) => handleInputChange({
+                    target: {
+                      name: 'jobFilter.budget.fixedPrice.min',
+                      value: valueString ? parseFloat(valueString) : 0
+                    }
+                  })}
+                >
+                  <NumberInputField />
                 </NumberInput>
               </FormControl>
               <FormControl>
                 <FormLabel>Max Price</FormLabel>
-                <NumberInput min={0}>
-                  <NumberInputField
-                    name="jobFilter.budget.fixedPrice.max"
-                    value={formData.jobFilter.budget.fixedPrice.max}
-                    onChange={handleInputChange}
-                  />
+                <NumberInput
+                  min={0}
+                  value={formData.jobFilter.budget.fixedPrice.max || 0}
+                  onChange={(valueString) => handleInputChange({
+                    target: {
+                      name: 'jobFilter.budget.fixedPrice.max',
+                      value: valueString ? parseFloat(valueString) : 0
+                    }
+                  })}
+                >
+                  <NumberInputField />
                 </NumberInput>
               </FormControl>
             </SimpleGrid>

@@ -38,18 +38,22 @@ const SkillSelector = ({ selectedSkills = [], onSkillsChange, label, placeholder
 
   // Filter suggestions based on search query
   useEffect(() => {
-    if (searchQuery.length > 0) {
-      const filtered = skills.allSkills.filter(skill => 
-        skill.toLowerCase().includes(searchQuery.toLowerCase()) &&
-        !selectedSkills.includes(skill)
-      ).slice(0, 5); // Show only top 5 matches
-      setSuggestions(filtered);
-      setIsOpen(true);
+    if (isOpen) {
+      if (searchQuery.length > 0) {
+        const filtered = skills.allSkills.filter(skill => 
+          skill.toLowerCase().includes(searchQuery.toLowerCase()) &&
+          !selectedSkills.includes(skill)
+        ).slice(0, 10); // Show top 10 matches when typing
+        setSuggestions(filtered);
+      } else {
+        // Show all skills when input is focused but no query
+        const availableSkills = skills.allSkills.filter(skill => !selectedSkills.includes(skill)).slice(0, 20); // Show first 20
+        setSuggestions(availableSkills);
+      }
     } else {
       setSuggestions([]);
-      setIsOpen(false);
     }
-  }, [searchQuery, selectedSkills]);
+  }, [searchQuery, selectedSkills, isOpen]);
 
   const handleSelect = (skill) => {
     if (selectedSkills.length >= 10) {
@@ -97,9 +101,7 @@ const SkillSelector = ({ selectedSkills = [], onSkillsChange, label, placeholder
   };
 
   const handleInputFocus = () => {
-    if (searchQuery.length > 0) {
-      setIsOpen(true);
-    }
+    setIsOpen(true);
   };
 
   return (

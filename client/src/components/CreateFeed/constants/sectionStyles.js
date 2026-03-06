@@ -8,14 +8,19 @@ export const UPWORK_COLORS = {
 
 export const sectionBaseStyle = {
   bg: "white",
-  p: { base: 4, md: 6 },
-  borderRadius: { base: "md", md: "lg" },
-  boxShadow: "sm",
+  p: { base: 3, md: 6 },
+  borderRadius: { base: "lg", md: "xl" },
+  boxShadow: { base: "sm", md: "md" },
   borderWidth: "1px",
   borderColor: UPWORK_COLORS.border,
-  mb: { base: 3, md: 6 },
+  mb: { base: 6, md: 10 },
   mx: { base: 0, md: "auto" },
   width: "100%",
+  transition: "all 0.2s",
+  _hover: {
+    borderColor: UPWORK_COLORS.primary,
+    boxShadow: { base: "sm", md: "lg" }
+  }
 };
 
 export const sectionHeaderStyle = {
@@ -25,7 +30,10 @@ export const sectionHeaderStyle = {
   p: { base: 3, md: 4 },
   bg: "gray.50",
   borderRadius: "md",
-  flexWrap: "wrap"
+  border: "1px solid",
+  borderColor: "gray.200",
+  flexWrap: "wrap",
+  position: "relative"
 };
 
 export const iconBaseStyle = {
@@ -35,15 +43,25 @@ export const iconBaseStyle = {
 };
 
 export const formControlStyle = {
-  mb: { base: 4, md: 6 },
+  mb: { base: 5, md: 8 },
   "& label": {
     fontSize: { base: "sm", md: "md" },
-    mb: 2
+    mb: 2,
+    fontWeight: "semibold"
   },
-  "& input, & select": {
+  "& input, & select, & textarea": {
     fontSize: { base: "md", md: "md" },
-    height: { base: "44px", md: "40px" },
+    height: { base: "48px", md: "40px" },
     borderRadius: "md",
+    borderColor: "gray.300",
+    _focus: {
+      borderColor: UPWORK_COLORS.primary,
+      boxShadow: `0 0 0 1px ${UPWORK_COLORS.primary}`
+    }
+  },
+  "& textarea": {
+    minHeight: "80px",
+    resize: "vertical"
   }
 };
 

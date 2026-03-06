@@ -59,7 +59,7 @@ const ClientPreferencesSection = ({ formData, handleInputChange }) => {
     <Box {...sectionBaseStyle}>
       <SectionHeader {...SECTION_CONFIGS.clientPreferences} />
 
-      <Stack spacing={4}>  {/* Reduced spacing from 8 to 4 */}
+      <Stack spacing={8}>
         <FormControl>
           <FormLabel display="flex" alignItems="center">
             Preferred Client Locations

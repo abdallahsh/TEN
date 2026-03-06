@@ -1,5 +1,6 @@
 import cron from "node-cron";
 import User from "../models/user.model.js";
+import Feed from "../models/feed.model.js";
 import { sendTelegramMessage } from "../telegramBot/utils/messageUtils.js";
 import { MESSAGES, KEYBOARDS } from "../telegramBot/messages.js";
 
@@ -26,22 +27,34 @@ class SubscriptionWorkflow {
     }
 
     async handleExpiredSubscriptions(now) {
-        // Update expired users
+        // Update expired users' feeds
         const expiredUsers = await User.find({
-            endDate: { $lt: now },
-            subscriptionStatus: { $ne: "expired" }
+            endDate: { $exists: true, $lt: now }
         });
 
         for (const user of expiredUsers) {
-            // Update user status
-            user.subscriptionStatus = "expired";
-            await user.save();
-
-            // Update all user's feeds subscription status
-            await Feed.updateMany(
-                { user: user._id },
-                { isSubscriping: false }
-            );
+            if (user.subscriptionStatus === 'paid') {
+                // For expired paid users, keep one feed active
+                const userFeeds = await Feed.find({ user: user._id }).sort({ createdAt: -1 });
+                if (userFeeds.length > 0) {
+                    // Keep the most recent feed active, deactivate others
+                    await Feed.updateMany(
+                        { user: user._id, _id: { $ne: userFeeds[0]._id } },
+                        { isSubscribing: false }
+                    );
+                    // Ensure the first one is active
+                    await Feed.updateOne(
+                        { _id: userFeeds[0]._id },
+                        { isSubscribing: true }
+                    );
+                }
+            } else {
+                // For trial users (though they shouldn't expire), deactivate all
+                await Feed.updateMany(
+                    { user: user._id },
+                    { isSubscribing: false }
+                );
+            }
 
             // Send notification
             await sendTelegramMessage(
@@ -60,16 +73,15 @@ class SubscriptionWorkflow {
         const usersToNotify = await User.find({
             endDate: { 
                 $gt: now,
-                $lt: threeDays 
+                $lt: threeDays,
+                $exists: true
             },
-            subscriptionStatus: { $in: ["trial", "paid"] }
+            subscriptionStatus: "paid"
         });
 
         for (const user of usersToNotify) {
             const daysLeft = Math.ceil((user.endDate - now) / (1000 * 60 * 60 * 24));
-            const message = user.subscriptionStatus === 'trial'
-                ? `${MESSAGES.SUBSCRIPTION.TRIAL(daysLeft)}\n\nAfter trial ends, you can subscribe for 30 days at $6.99/month.`
-                : `${MESSAGES.SUBSCRIPTION.PAID(user.endDate)}\n\nDon't forget to renew your subscription to keep your feeds active!`;
+            const message = `${MESSAGES.SUBSCRIPTION.PAID(user.endDate)}\n\nDon't forget to renew your subscription to keep your feeds active!`;
 
             await sendTelegramMessage(
                 user.telegramId,

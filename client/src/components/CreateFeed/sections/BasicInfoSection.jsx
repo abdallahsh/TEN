@@ -35,7 +35,7 @@ const BasicInfoSection = ({ formData, handleInputChange, setFormData }) => {
     <Box {...sectionBaseStyle}>
       <SectionHeader {...config} />
 
-      <Stack spacing={6}>
+      <Stack spacing={8}>
         <FormControl>
           <FormLabel>Feed Title</FormLabel>
           <Input

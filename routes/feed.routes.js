@@ -1,6 +1,6 @@
 import { Router } from "express";
 
-import { createFeed, getFeeds } from "../controllers/feed.controller.js";
+import { createFeed, getFeeds, activateFeed } from "../controllers/feed.controller.js";
 
 
 const feedRouter = Router();
@@ -12,6 +12,9 @@ feedRouter.get("/", getFeeds);
 // });
 
 feedRouter.post("/", createFeed);     
+
+// Activate a feed
+feedRouter.put("/:id/activate", activateFeed);
 
 // Add update route
 feedRouter.put("/:id", async (req, res, next) => {

@@ -5,6 +5,7 @@ export const sendTelegramMessage = async (chatId, text, replyMarkup = {}) => {
     return await axiosInstance.post("sendMessage", {
       chat_id: chatId,
       text,
+      parse_mode: "Markdown",
       reply_markup: JSON.stringify(replyMarkup),
     });
   } catch (error) {

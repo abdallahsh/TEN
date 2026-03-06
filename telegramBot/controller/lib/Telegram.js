@@ -2,7 +2,7 @@ import { sendTelegramMessage } from "../../utils/messageUtils.js";
 import { registerUser, getUserSubscriptionStatus } from "../services/userService.js"; 
 import * as feedService from "../services/feedService.js";
 import { MESSAGES, KEYBOARDS } from "../../messages.js";
-import { handleSubscription } from "../services/subscriptionService.js";
+import { handleSubscription } from "../../../subscriptions/services/subscriptionService.js";
 import axiosInstance from "./axios.js";
 
 async function handleMessage(messageObj) {
@@ -163,6 +163,35 @@ async function handleMessage(messageObj) {
         case "subscription":
           return handleSubscription(messageObj);
 
+        case "wallet": {
+          try {
+            const subscription = await getUserSubscriptionStatus(messageObj.chat.id);
+
+            // subscription is an object: { status: 'trial'|'paid', endDate, daysLeft }
+            const isSubscribed = Boolean(
+              subscription && (
+                String(subscription.status).toLowerCase() === 'paid' ||
+                (typeof subscription.daysLeft === 'number' && subscription.daysLeft > 0)
+              )
+            );
+
+            if (!isSubscribed) {
+              await sendTelegramMessage(
+                messageObj.chat.id,
+                MESSAGES.WALLET.NOT_SUBSCRIBED,
+                KEYBOARDS.SUBSCRIPTION(messageObj.chat.id)
+              );
+            } else {
+              await sendTelegramMessage(messageObj.chat.id, MESSAGES.WALLET.COMING_SOON);
+            }
+          } catch (err) {
+            console.error('Error handling /wallet command:', err);
+            await sendTelegramMessage(messageObj.chat.id, '❌ Sorry, could not check subscription status. Try again later.');
+          }
+
+          return;
+        }
+
         default:
           return sendTelegramMessage(messageObj.chat.id, "Unknown command. Try /help for more information.");
       }
@@ -190,26 +219,90 @@ export async function handleCallbackQuery(callbackQuery) {
       callback_query_id: callbackQuery.id
     });
 
-    if (data === 'check_subscription') {
-      const subInfo = await getUserSubscriptionStatus(chatId);
-      let message = '';
+    // Handle subscription-related callbacks
+    if (data === 'check_subscription' || data === 'back_to_subscription') {
+      await handleSubscription({ chat: { id: chatId } });
+      return;
+    }
 
-      switch (subInfo.status) {
-        case 'trial':
-          message = MESSAGES.SUBSCRIPTION.TRIAL(subInfo.daysLeft);
-          break;
-        case 'paid':
-          message = MESSAGES.SUBSCRIPTION.PAID(subInfo.endDate);
-          break;
-        case 'expired':
-          message = MESSAGES.SUBSCRIPTION.EXPIRED;
-          break;
-        default:
-          message = '❌ Unknown subscription status. Please contact support.';
+    // Handle retry payment - open payment miniapp
+    if (data === 'start_payment') {
+      const miniAppUrl = process.env.MINI_APP_URL + '/subscription';
+      const message = `💳 *Start New Payment*\n\nClick below to proceed with payment.`;
+      const keyboard = {
+        inline_keyboard: [
+          [{
+            text: "📱 Open Payment",
+            web_app: { url: miniAppUrl }
+          }]
+        ]
+      };
+      await sendTelegramMessage(chatId, message, keyboard);
+      return;
+    }
+
+    // Handle contact support - start support conversation
+    if (data === 'help') {
+      const message = `📞 *Contact Support* \n\nPlease use /help for support. \n\nPlease describe your issue and send it as a message. Our team will get back to you shortly.`;
+      // Store in memory/temp that user is in support mode (in real app, use session/state management)
+      // For now, we'll just ask user to reply
+      await sendTelegramMessage(chatId, message);
+      return;
+    }
+
+    // Handle admin approval/rejection
+    if (data.startsWith('approve_')) {
+      const transactionId = data.split('_')[1];
+      const { SubscriptionService } = await import("../../../subscriptions/services/subscriptionService.js");
+
+      try {
+        await SubscriptionService.approvePayment(transactionId, chatId);
+      } catch (error) {
+        console.error("Error approving payment:", error);
+        await sendTelegramMessage(chatId, `❌ Failed to approve payment: ${error.message}`);
       }
+      return;
+    }
 
-      // Pass chatId to generate keyboard with correct telegramId
-      await sendTelegramMessage(chatId, message, KEYBOARDS.SUBSCRIPTION(chatId));
+    // Handle reason selection and execute rejection (CHECK THIS FIRST - must come before 'reject_' check)
+    if (data.startsWith('reject_reason_')) {
+      const parts = data.split('_');
+      const transactionId = parts[2];
+      const reasonCode = parts[3];
+      const { SubscriptionService } = await import("../../../subscriptions/services/subscriptionService.js");
+
+      // Map reason codes to readable messages
+      const reasonMap = {
+        'notfound': 'NO Transaction with this ID',
+        'incomplete': 'Not Complete amount transferred',
+        'duplicate': 'Duplicate payment detected',
+        'invalid': 'Invalid account or recipient'
+      };
+      const reason = reasonMap[reasonCode] || 'Payment verification failed';
+
+      try {
+        await SubscriptionService.rejectPayment(transactionId, chatId, reason);
+        await sendTelegramMessage(chatId, `✅ Payment rejected with reason: ${reason}`);
+      } catch (error) {
+        console.error("Error rejecting payment:", error);
+        await sendTelegramMessage(chatId, `❌ Failed to reject payment: ${error.message}`);
+      }
+      return;
+    }
+
+    // Handle reject button - show reason options
+    if (data.startsWith('reject_')) {
+      const transactionId = data.split('_')[1];
+      const message = `❌ **Reject Payment**\n\nPlease select a rejection reason:\n\nTransaction ID: \`${transactionId}\``;
+      const keyboard = {
+        inline_keyboard: [
+          [{ text: "No Transaction with this ID", callback_data: `reject_reason_${transactionId}_notfound` }],
+          [{ text: "Amount Not Transferred", callback_data: `reject_reason_${transactionId}_incomplete` }],
+          [{ text: "Duplicate Payment", callback_data: `reject_reason_${transactionId}_duplicate` }],
+          [{ text: "Invalid Account", callback_data: `reject_reason_${transactionId}_invalid` }]
+        ]
+      };
+      await sendTelegramMessage(chatId, message, keyboard);
       return;
     }
 

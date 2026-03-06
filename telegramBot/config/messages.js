@@ -23,13 +23,11 @@ Your subscription will renew on ${endDate.toLocaleDateString()}.
 
 Thank you for supporting us!`,
 
-        EXPIRED: `❌ Your free trial has expired
+        EXPIRED: `❌ Your subscription has expired
 
-To continue using the bot, you need to subscribe for $4.99/month. Click the button below to subscribe.
+Your feeds will continue to be saved but won't receive new job notifications until you reactivate your subscription.
 
-If you need help, use /help command to get support.
-
-After you subscribe, click the "Check Subscription" button below to check your subscription status.`
+Subscribe for $4.99 to get 30 days of full access. Click the button below to subscribe.`
     },
 
     FEED: {

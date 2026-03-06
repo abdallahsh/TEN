@@ -1,4 +1,4 @@
-import { FiInfo, FiDollarSign } from 'react-icons/fi';
+import { FiInfo, FiDollarSign, FiSearch } from 'react-icons/fi';
 import { AiOutlineRobot, AiOutlineTool, AiOutlineStar } from 'react-icons/ai';
 
 export const SECTION_CONFIGS = {
@@ -25,6 +25,12 @@ export const SECTION_CONFIGS = {
     title: 'Required Skills',
     icon: AiOutlineTool,
     description: 'Select required and excluded skills'
+  },
+  keywords: {
+    id: 'keywords',
+    title: 'Keywords Filter',
+    icon: FiSearch,
+    description: 'Add specific keywords to include or exclude from job descriptions'
   },
   clientPreferences: {
     id: 'clientPreferences',

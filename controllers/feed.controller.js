@@ -75,6 +75,15 @@ export const createFeed = async (req, res, next) => {
             }
         }
 
+        // Check feed limits based on subscription status
+        const feedCount = await Feed.countDocuments({ user: user._id });
+        const now = new Date();
+        if (user.endDate && user.endDate < now) {
+            return res.status(400).json({ message: 'Your subscription has expired. Please renew to create feeds.' });
+        } else if (feedCount >= 5) {
+            return res.status(400).json({ message: 'You have reached the maximum number of feeds (5). Please delete some feeds to create new ones.' });
+        }
+
         // Feed creation with validation
         const feedData = {
             title: title.trim(),
@@ -125,6 +134,53 @@ export const getFeeds = async (req, res, next) => {
         const feeds = await Feed.find().populate("user", "name");
 
         res.status(200).json({ feeds });
+
+    } catch (error) {
+        next(error);
+    }
+};
+
+// Activate a feed (for expired paid users to switch active feed)
+export const activateFeed = async (req, res, next) => {
+    try {
+        const { id } = req.params;
+        const { telegramId } = req.body;
+
+        if (!telegramId) {
+            return res.status(400).json({
+                message: 'Telegram ID is missing'
+            });
+        }
+
+        // Find the user
+        const user = await User.findOne({ telegramId });
+        if (!user) {
+            return res.status(404).json({ message: "User not found" });
+        }
+
+        // Check if user can activate feeds (expired paid user)
+        const now = new Date();
+        const canActivate = user.subscriptionStatus === 'paid' && user.endDate && user.endDate < now;
+        if (!canActivate) {
+            return res.status(403).json({
+                message: 'Only expired paid users can activate feeds'
+            });
+        }
+
+        // Find the feed
+        const feed = await Feed.findOne({ _id: id, user: user._id });
+        if (!feed) {
+            return res.status(404).json({ message: "Feed not found" });
+        }
+
+        // Deactivate all user's feeds, then activate this one
+        await Feed.updateMany({ user: user._id }, { isSubscribing: false });
+        await Feed.updateOne({ _id: id }, { isSubscribing: true });
+
+        res.status(200).json({
+            message: "Feed activated successfully",
+            feed: { ...feed.toObject(), isSubscribing: true }
+        });
 
     } catch (error) {
         next(error);

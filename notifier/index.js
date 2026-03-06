@@ -5,9 +5,10 @@ import { delay } from '../utils/common.js';
 
 class NotificationService {
     constructor() {
-        this.BATCH_SIZE = 30;
-        this.MESSAGE_DELAY = 200;
-        this.BATCH_DELAY = 1000;
+        this.BATCH_SIZE = 50;          // higher batch size
+        this.MESSAGE_DELAY = 200;      // delay between individual sends
+        this.CONCURRENCY = 10;         // number of simultaneous sends
+        this.BATCH_DELAY = 200;        // brief pause between message objects
         this.isProcessing = false;
     }
 
@@ -60,37 +61,40 @@ class NotificationService {
     }
 
     async processBatch(messages) {
+        const limit = this.CONCURRENCY;
+
         for (const message of messages) {
             try {
                 const { key, job, aiReport, matches } = message;
                 const formattedMessage = messageFormatter.formatJobMessage(job, aiReport);
 
-                // Process each recipient
-                const sendPromises = matches.map(async (match, index) => {
-                    try {
-                        await delay(index * this.MESSAGE_DELAY);
-                        await telegramSender.sendMessage(
-                            match.telegramId, 
-                            formattedMessage, 
-                            job.url || job.jobLink,
-                            match.feed?.titlePrefix
-                        );
-                        return true;
-                    } catch (error) {
-                        console.error(`Failed to send to ${match.telegramId}:`, error.message);
-                        return false;
-                    }
-                });
+                // send in waves of `limit` recipients
+                for (let i = 0; i < matches.length; i += limit) {
+                    const slice = matches.slice(i, i + limit);
+                    const sendPromises = slice.map(async (match) => {
+                        try {
+                            await delay(this.MESSAGE_DELAY);
+                            await telegramSender.sendMessage(
+                                match.telegramId,
+                                formattedMessage,
+                                job.url || job.jobLink,
+                                match.feed?.titlePrefix
+                            );
+                            return true;
+                        } catch (error) {
+                            console.error(`Failed to send to ${match.telegramId}:`, error.message);
+                            return false;
+                        }
+                    });
+                    await Promise.allSettled(sendPromises);
+                }
 
-                await Promise.allSettled(sendPromises);
-                
                 // Remove message from cache regardless of send success
                 await cache.del(key);
                 console.log(`✅ Processed message ${key}`);
 
             } catch (error) {
                 console.error('Failed to process message:', error);
-                // Still try to remove failed message from cache
                 await cache.del(message.key);
             }
 

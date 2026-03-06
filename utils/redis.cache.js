@@ -68,9 +68,7 @@ class RedisCache {
         try {
             //delay to ensure Redis is ready
             await new Promise(resolve => setTimeout(resolve, 3000));
-            console.log('Searching for Redis keys with pattern:', pattern);
             const keys = await this.client.keys(pattern);
-            console.log('Found Redis keys:', keys);
             return keys || [];
         } catch (error) {
             console.error('Cache keys error:', error);
@@ -80,7 +78,6 @@ class RedisCache {
 
     async scan(pattern, count = 100) {
         try {
-            console.log('Scanning Redis with pattern:', pattern);
             let cursor = '0';
             const keys = [];
             
@@ -96,7 +93,6 @@ class RedisCache {
                 keys.push(...matchedKeys);
             } while (cursor !== '0');
 
-            console.log('Found Redis keys via scan:', keys);
             return keys;
         } catch (error) {
             console.error('Cache scan error:', error);

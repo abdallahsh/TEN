@@ -28,7 +28,7 @@ const SkillsSection = ({ formData, handleInputChange }) => {
     <Box {...sectionBaseStyle}>
       <SectionHeader {...config} />
 
-      <Stack spacing={6}>
+      <Stack spacing={8}>
         <FormControl>
           <FormLabel display="flex" alignItems="center">
             Required Skills

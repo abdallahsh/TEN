@@ -65,6 +65,15 @@ class MatcherService {
                                 (job.connects <= filter.connectsRequired.max &&
                                  job.connects >= (filter.connectsRequired.min || 0));
 
+            // Project Type Match
+            const projectTypeMatch = !filter.projectType || job.projectType === filter.projectType;
+
+            // Keywords Match
+            const keywordsMatch = !filter.keywords?.length || 
+                filter.keywords.some(keyword => 
+                    (job.title + ' ' + job.description)?.toLowerCase().includes(keyword.toLowerCase())
+                );
+
             // Client Preferences Match - improved N/A handling
             const prefs = filter.clientPreferences || {};
             const clientStats = job.client?.jobStats || {};
@@ -87,7 +96,7 @@ class MatcherService {
             return feed.strictMode ? 
                 (hasRequiredSkills && hasNoExcludedSkills && experienceLevelMatch && 
                  projectTypeMatch && workTypeMatch && durationMatch && budgetMatch && 
-                 clientMatch && hoursMatch && connectsMatch) :
+                 clientMatch && hoursMatch && connectsMatch && keywordsMatch) :
                 (hasNoExcludedSkills && this.matchBasicCriteria(job, filter));
 
         } catch (error) {
@@ -138,10 +147,15 @@ class MatcherService {
                 )
             );
 
+        const keywordsMatch = !filter.keywords?.length || 
+            filter.keywords.some(keyword => 
+                (job.title + ' ' + job.description)?.toLowerCase().includes(keyword.toLowerCase())
+            );
+
         const budgetMatch = this.matchBudgetBasic(job, filter.budget);
         const clientMatch = this.matchClientPreferencesBasic(job, filter.clientPreferences);
 
-        return hasNoExcludedSkills && budgetMatch && clientMatch;
+        return hasNoExcludedSkills && keywordsMatch && budgetMatch && clientMatch;
     }
 
     matchBudgetBasic(job, budget) {

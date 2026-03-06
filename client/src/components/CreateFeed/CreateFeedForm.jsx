@@ -66,6 +66,7 @@ import BudgetSection from './sections/BudgetSection';
 import SkillsSection from './sections/SkillsSection';
 import ClientPreferencesSection from './sections/ClientPreferencesSection';
 import AISection from './sections/AISection';
+import KeywordsSection from './sections/KeywordsSection';
 
 const logoPath = '/assets/images/hero.png'; // Update path to your 1024x1024 image
 
@@ -93,6 +94,10 @@ const validationSchema = Yup.object().shape({
       .of(Yup.string())
       .min(1, 'At least one required skill is needed'),
     excludedSkills: Yup.array()
+      .of(Yup.string()),
+    includeKeywords: Yup.array()
+      .of(Yup.string()),
+    excludeKeywords: Yup.array()
       .of(Yup.string()),
     budget: Yup.object().shape({
       hourlyRate: Yup.object().when('../paymentDetails.workType', {
@@ -233,6 +238,8 @@ const initialValues = {
     projectType: '',
     requiredSkills: [],
     excludedSkills: [],
+    includeKeywords: [],
+    excludeKeywords: [],
     budget: {
       hourlyRate: {
         min: 0,
@@ -341,9 +348,42 @@ const CreateFeedForm = () => {
     if (mode === 'edit' && feedData) {
       try {
         const decodedData = JSON.parse(decodeURIComponent(feedData));
+        
+        // Ensure budget structure is properly maintained
+        const mergedJobFilter = {
+          ...initialValues.jobFilter,
+          ...decodedData.jobFilter,
+          budget: {
+            ...initialValues.jobFilter.budget,
+            ...decodedData.jobFilter?.budget,
+            hourlyRate: {
+              ...initialValues.jobFilter.budget.hourlyRate,
+              ...decodedData.jobFilter?.budget?.hourlyRate
+            },
+            fixedPrice: {
+              ...initialValues.jobFilter.budget.fixedPrice,
+              ...decodedData.jobFilter?.budget?.fixedPrice
+            }
+          },
+          paymentDetails: {
+            ...initialValues.jobFilter.paymentDetails,
+            ...decodedData.jobFilter?.paymentDetails
+          },
+          clientPreferences: {
+            ...initialValues.jobFilter.clientPreferences,
+            ...decodedData.jobFilter?.clientPreferences
+          },
+          connectsRequired: {
+            ...initialValues.jobFilter.connectsRequired,
+            ...decodedData.jobFilter?.connectsRequired
+          }
+        };
+        
         // Make sure telegramId is set in the form data
         setFormData({
+          ...initialValues,
           ...decodedData,
+          jobFilter: mergedJobFilter,
           telegramId: decodedData.telegramId || params.get('telegramId') || '7800350958' // Fallback to fixed ID
         });
         console.log('Loaded edit data:', decodedData);
@@ -474,12 +514,13 @@ const CreateFeedForm = () => {
 
       await response.json();
       toast({
-        title: isEditMode ? "Feed Updated!" : "Feed Created!",
+        title: isEditMode ? "✅ Feed Updated Successfully!" : "🎉 Feed Created Successfully!",
         description: isEditMode 
-          ? "Your feed has been updated successfully"
-          : "Your new feed has been created successfully",
+          ? "Your feed settings have been updated and saved. You'll start receiving notifications with the new filters."
+          : "Your new feed has been created! You'll start receiving job notifications based on your preferences.",
         status: "success",
-        duration: 2000,
+        duration: 5000,
+        isClosable: true,
         position: "top"
       });
 
@@ -561,22 +602,23 @@ const CreateFeedForm = () => {
 
   return (
     <Container 
-      maxW="5xl" 
-      p={{ base: 2, md: 8 }}
-      mb={{ base: "72px", md: "80px" }}
+      maxW="100%" 
+      p={{ base: 3, md: 8 }}
+      mb={{ base: "80px", md: "80px" }}
       bg={UPWORK_COLORS.background}
       minH="100vh"
     >
       <form onSubmit={handleSubmit}>
-        <VStack spacing={4} align="stretch"> {/* Reduced spacing from 6 to 4 */}
+        <VStack spacing={{ base: 4, md: 6 }} align="stretch">
           <Box
             bg="white"
             borderRadius="xl"
             overflow="hidden"
             position="relative"
-            height={{ base: "350px", md: "500px", lg: "550px" }} // Match heroSectionStyle
-            mb={4} // Match heroSectionStyle
+            height={{ base: "320px", md: "500px", lg: "550px" }}
+            mb={{ base: 4, md: 6 }}
             w="100%"
+            boxShadow={{ base: "sm", md: "md" }}
           >
             <Box
               bg="rgba(20, 168, 0, 0.02)"
@@ -618,6 +660,11 @@ const CreateFeedForm = () => {
             handleInputChange={handleInputChange}
           />
 
+          <KeywordsSection 
+            formData={formData} 
+            handleInputChange={handleInputChange}
+          />
+
           <ClientPreferencesSection 
             formData={formData} 
             handleInputChange={handleInputChange}
@@ -642,7 +689,7 @@ const CreateFeedForm = () => {
             zIndex={1000}
             shadow="lg"
           >
-            <Container maxW="5xl">
+            <Container maxW="100%" px={{ base: 3, md: 4 }}>
               <Button
                 w="full"
                 h={{ base: "48px", md: "56px" }}

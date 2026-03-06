@@ -7,7 +7,7 @@ export const createUser = async (req, res, next) => {
     session.startTransaction();
 
     try {
-        const { telegramId, name, subscribtionCategory } = req.body;
+        const { telegramId, name, phoneNumber, subscribtionCategory } = req.body;
 
         // Check if user already exists
         let user = await User.findOne({ telegramId });
@@ -17,8 +17,18 @@ export const createUser = async (req, res, next) => {
         }
 
         if (!user) {
-            // Create a new user
-            user = await User.create([{ telegramId, name, subscribtionCategory}], { session });
+            // Create a new user with subscription history
+            const userData = {
+                telegramId,
+                name,
+                phoneNumber,
+                subscribtionCategory,
+                subscriptionHistory: [{
+                    type: 'trial',
+                    startDate: new Date()
+                }]
+            };
+            user = await User.create([userData], { session });
         }
 
         await session.commitTransaction();

@@ -4,79 +4,78 @@ import { cache } from '../../utils/redis.cache.js';
 import feedService from '../../services/feed.service.js';
 import { updateSkillsList } from './utils/skillsManager.js';
 import logger from '../../utils/logger.js';
+import User from '../../models/user.model.js';
+import { sendTelegramMessage } from '../../telegramBot/utils/messageUtils.js';
+import { KEYBOARDS } from '../../telegramBot/messages.js';
 
 export class JobProcessor {
     constructor() {
-        this.CACHE_TTL = 1800; // 30 minutes
-        this.BATCH_SIZE = 5;
-        this.BATCH_DELAY_MS = 30000; // 1 second delay between batches
-        this.processedJobs = new Set();
+        this.CACHE_TTL = 1800; // 30 seconds = 1800s (30 min)
+        this.BATCH_SIZE = 20;              // process more jobs at once
+        this.CONCURRENCY = 10;            // max parallel jobs
+        this.BATCH_DELAY_MS = 500;        // small pause between batches
     }
 
+    // scans redis for scraped jobs and processes them with concurrency
     async processScrapedJobs() {
         try {
             logger.debug('Checking for new jobs...');
             const keys = await cache.keys('genie:scraped:uid:*');
-            
+
             if (!keys?.length) {
                 logger.debug('No scraped jobs to process');
-                //delay for a while before checking again
-                await new Promise(r => setTimeout(r, this.BATCH_DELAY_MS));
+                await this.delay(this.BATCH_DELAY_MS);
                 return;
             }
 
-            logger.info(`Found ${keys.length} scraped jobs to process`);
-            
-            // Process in batches
-            for (let i = 0; i < keys.length; i += this.BATCH_SIZE) {
-                const batch = keys.slice(i, i + this.BATCH_SIZE);
-                
-                // First, fetch and validate all jobs in the batch
-                const validJobs = [];
-                for (const key of batch) {
-                    try {
-                        logger.debug(`Fetching job data for key: ${key}`);
-                        const rawData = await cache.get(key);
-                        
-                        if (!rawData) {
-                            logger.warn(`No data found for key: ${key}`);
-                            continue;
-                        }
+            logger.info(`Found ${keys.length} scraped jobs`);
 
-                        const job = typeof rawData === 'string' ? JSON.parse(rawData) : rawData;
-                        
-                        if (!this.validateJobData(job)) {
-                            logger.error(`Invalid job data structure for key: ${key}`);
-                            continue;
-                        }
+            // fetch and validate all jobs in one go (still paced by batch size)
+            const validJobs = await this.fetchValidJobs(keys);
+            if (!validJobs.length) {
+                return;
+            }
 
-                        logger.debug(`Successfully retrieved job: ${job.title || job.jobId}`);
-                        validJobs.push({ key, job });
-                    } catch (err) {
-                        logger.error(`Failed to process key ${key}:`, err);
-                    }
+            let running = [];
+            for (const { redisKey, job } of validJobs) {
+                running.push(this.processJob(redisKey, job));
+                if (running.length >= this.CONCURRENCY) {
+                    await Promise.allSettled(running);
+                    running = [];
+                    await this.delay(this.BATCH_DELAY_MS);
                 }
+            }
 
-                if (validJobs.length > 0) {
-                    logger.info(`Processing batch of ${validJobs.length} jobs`);
-                    
-                    // Process all valid jobs in parallel
-                    const results = await Promise.allSettled(
-                        validJobs.map(({ key, job }) => this.processJob(key, job))
-                    );
-
-                    // Log results
-                    const succeeded = results.filter(r => r.status === 'fulfilled' && r.value === true).length;
-                    logger.info(`Successfully processed ${succeeded}/${validJobs.length} jobs in batch`);
-                }
-
-                // Delay between batches to prevent system overload
-                logger.debug(`Waiting ${this.BATCH_DELAY_MS}ms before processing next batch...`);
-                await new Promise(r => setTimeout(r, this.BATCH_DELAY_MS));
+            if (running.length) {
+                await Promise.allSettled(running);
             }
         } catch (error) {
-            logger.error('Failed to process scraped jobs:', error);
+            logger.error('processScrapedJobs failed:', error);
         }
+    }
+
+    async fetchValidJobs(batchKeys) {
+        const jobs = [];
+
+        for (const redisKey of batchKeys) {
+            try {
+                const raw = await cache.get(redisKey);
+                if (!raw) continue;
+
+                const job = typeof raw === 'string' ? JSON.parse(raw) : raw;
+
+                if (!this.validateJobData(job)) {
+                    logger.warn(`Invalid job structure for ${redisKey}`);
+                    continue;
+                }
+
+                jobs.push({ redisKey, job });
+            } catch (err) {
+                logger.error(`Failed parsing job ${redisKey}`, err);
+            }
+        }
+
+        return jobs;
     }
 
     validateJobData(job) {
@@ -90,140 +89,156 @@ export class JobProcessor {
         );
     }
 
-    async processJob(key, job) {
+    async processJob(redisKey, job) {
         const startTime = Date.now();
-        try {
-            if (!job || typeof job !== 'object') {
-                logger.error('Invalid job data received');
-                return false;
-            }
 
+        try {
             const jobId = job.jobId;
-            if (!jobId || this.processedJobs.has(jobId)) {
-                logger.debug(`Skipping already processed job: ${jobId}`);
+            if (!jobId) return false;
+
+            // if we already processed this job recently, drop it
+            const existing = await cache.get(`job:processed:${jobId}`);
+            if (existing) {
+                logger.debug(`Job ${jobId} already processed, skipping`);
+                await cache.del(redisKey);
                 return false;
             }
 
             logger.info(`Processing job: ${job.title} (${jobId})`);
 
-            // Get and validate active feeds
             const feeds = await feedService.getActiveFeeds();
-            if (!Array.isArray(feeds) || feeds.length === 0) {
-                logger.debug('No active feeds found');
+            if (!feeds?.length) {
+                logger.debug('No active feeds available');
                 return false;
             }
 
-            // Find matches
             const matchedFeeds = matcher.findBestMatches(job, feeds);
-            if (matchedFeeds.size === 0) {
-                logger.debug(`No matches found for job: ${job.title}`);
-                return false;
-            }
+            if (!matchedFeeds.size) return false;
 
-            // Get AI analysis if needed
-            const needsAiAnalysis = Array.from(matchedFeeds.values())
-                .some(feed => feed.aiEnabled && feed.isSubscriping);
-            
-            let aiReport = null;
-            if (needsAiAnalysis) {
-                logger.info(`Getting AI analysis for job: ${jobId}`);
-                aiReport = await analyzeJobWithAI(job);
-            }
+            const filteredMatches = await this.filterBySubscription(matchedFeeds);
+            if (!filteredMatches.size) return false;
 
-            // Cache processed job data with proper prefix
-            const cacheData = {
-                job,
-                aiReport,
-                matches: Array.from(matchedFeeds.entries()).map(([userId, feed]) => ({
-                    telegramId: userId,
-                    feed: {
-                        id: feed.id,
-                        titlePrefix: feed.titlePrefix,
-                        aiEnabled: feed.aiEnabled,
-                        isSubscriping: feed.isSubscriping
-                    }
-                })),
-                processedAt: new Date().toISOString()
-            };
+            // always run AI for jobs that will be sent to at least one user
+            let aiReport = await analyzeJobWithAI(job);
 
-            await cache.set(`job:processed:${jobId}`, cacheData, this.CACHE_TTL);
-            this.processedJobs.add(jobId);
+            await cache.set(
+                `job:processed:${jobId}`,
+                {
+                    job,
+                    aiReport,
+                    matches: [...filteredMatches.entries()].map(
+                        ([telegramId, feed]) => ({
+                            telegramId,
+                            feed: {
+                                id: feed.id,
+                                titlePrefix: feed.titlePrefix,
+                                aiEnabled: feed.aiEnabled,
+                                isSubscribing: feed.isSubscribing
+                            }
+                        })
+                    ),
+                    processedAt: new Date().toISOString()
+                },
+                this.CACHE_TTL
+            );
 
-            // Update skills list in background
-            if (Array.isArray(job.skills) && job.skills.length > 0) {
-                updateSkillsList([job]).catch(error => 
-                    logger.error('Failed to update skills:', error)
+            if (job.skills?.length) {
+                updateSkillsList([job]).catch(err =>
+                    logger.error('Skill update failed:', err)
                 );
             }
 
-            // Delete the original job from Redis
-            await cache.del(key);
+            await cache.del(redisKey);
 
-            logger.info(`✅ Successfully processed job ${job.title} in ${Date.now() - startTime}ms`);
+            logger.info(
+                `✅ Job ${job.title} processed in ${Date.now() - startTime}ms`
+            );
+
             return true;
 
         } catch (error) {
-            logger.error('Job processing failed', {
+            logger.error('processJob failed', {
                 jobId: job?.jobId,
-                error: error.message,
-                stack: error.stack,
-                timestamp: new Date().toISOString()
+                error: error.message
             });
             return false;
         }
     }
 
-    findMatches(job, feeds) {
-        const matchedFeeds = new Map();
-        let needsAiAnalysis = false;
+    async filterBySubscription(matchedFeeds) {
+        // if the environment variable SKIP_SUBSCRIPTION_FILTER is truthy, bypass
+        if (process.env.SKIP_SUBSCRIPTION_FILTER === 'true') {
+            logger.info(`⏭️  subscription filter skipped (env flag)`);
+            return new Map(matchedFeeds);
+        }
 
-        feeds.forEach(feed => {
-            if (!feed.user?.telegramId) return;
+        const filtered = new Map();
+        const entries = [...matchedFeeds.entries()];
+        const telegramIds = entries.map(([id]) => Number(id));
+
+        // load all users in a single query
+        const usersArr = await User.find({ telegramId: { $in: telegramIds } });
+        const userMap = new Map(usersArr.map(u => [String(u.telegramId), u]));
+
+        const results = { paid: 0, trial_allowed: 0, trial_exceeded: 0, missing: 0 };
+
+        for (let i = 0; i < entries.length; i++) {
+            const [telegramId, feed] = entries[i];
+            const user = userMap.get(String(telegramId));
             
-            if (matchJobWithFeed(job, feed)) {
-                const userId = feed.user.telegramId;
-                if (!matchedFeeds.has(userId) || this.isBetterFeed(feed, matchedFeeds.get(userId))) {
-                    matchedFeeds.set(userId, feed);
-                    needsAiAnalysis = needsAiAnalysis || feed.aiEnabled;
+            if (!user) {
+                results.missing++;
+                continue;
+            }
+
+            if (user.subscriptionStatus === 'paid') {
+                // paid users always get notifications (no expiry check)
+                filtered.set(telegramId, feed);
+                results.paid++;
+                continue;
+            }
+
+            if (user.subscriptionStatus === 'trial') {
+                // Calculate seconds until next midnight UTC for proper daily reset
+                const now = new Date();
+                const tomorrow = new Date(now);
+                tomorrow.setUTCHours(24, 0, 0, 0);
+                const secondsUntilMidnight = Math.floor((tomorrow - now) / 1000);
+
+                const today = now.toISOString().split('T')[0];
+                const dailyKey = `daily_jobs:${telegramId}:${today}`;
+                const count = parseInt(await cache.get(dailyKey)) || 0;
+
+                if (count < 5) {
+                    filtered.set(telegramId, feed);
+                    await cache.set(dailyKey, count + 1, secondsUntilMidnight);
+                    results.trial_allowed++;
+                } else {
+                    results.trial_exceeded++;
+                    // only send limit warning once per day
+                    if (count === 5) {
+                        await sendTelegramMessage(
+                            user.telegramId,
+                            `🎯 You've reached your daily limit of 5 free job notifications!\n\nUpgrade to premium for unlimited notifications.\n\nClick /subscription to upgrade.`,
+                            KEYBOARDS.SUBSCRIPTION(user.telegramId)
+                        );
+                    }
+                    await cache.set(dailyKey, count + 1, secondsUntilMidnight);
                 }
             }
-        });
+        }
 
-        return { matchedFeeds, needsAiAnalysis };
+        const summary = `${results.paid} paid + ${results.trial_allowed} trial (${results.trial_exceeded} exceeded)`;
+        logger.debug(`subscription filter: ${filtered.size}/${entries.length} eligible (${summary})`);;
+        
+        return filtered;
     }
 
-    async cacheJobData(jobId, job, aiReport, matchedFeeds) {
-        const cacheData = {
-            job,
-            aiReport,
-            matches: Array.from(matchedFeeds.entries()).map(([userId, feed]) => ({
-                telegramId: userId,
-                feed: {
-                    id: feed.id,
-                    titlePrefix: feed.titlePrefix,
-                    aiEnabled: feed.aiEnabled,
-                    strictMode: feed.strictMode
-                }
-            }))
-        };
-
-        await cache.set(`job:${jobId}`, cacheData, this.CACHE_TTL);
-        console.log(`Cached job ${jobId} with ${matchedFeeds.size} matches`);
-    }
-
-    isBetterFeed(newFeed, currentFeed) {
-        if (newFeed.strictMode && !currentFeed.strictMode) return true;
-        if (newFeed.aiEnabled && !currentFeed.aiEnabled) return true;
-        if (newFeed.updatedAt > currentFeed.updatedAt) return true;
-        return false;
-    }
-
-    async cleanup() {
-        this.processedJobs.clear();
-        logger.info('Processor cleanup complete');
+    delay(ms) {
+        return new Promise(resolve => setTimeout(resolve, ms));
     }
 
     clearProcessedJobs() {
-        this.processedJobs.clear();
+        logger.info('Clearing in-memory job state');
     }
 }

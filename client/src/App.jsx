@@ -1,6 +1,8 @@
 import { ChakraProvider } from '@chakra-ui/react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import CreateFeedForm from './components/CreateFeed/CreateFeedForm';
+import UnitedSubscriptionApp from './components/SubscriptionPayment/UnitedSubscriptionApp';
+import SubscriptionManager from './components/SubscriptionPayment/SubscriptionManager';
 import React, { useEffect, useState } from 'react';
 
 function App({ telegramWebApp }) {
@@ -32,15 +34,19 @@ function App({ telegramWebApp }) {
 
   return (
     <ChakraProvider>
-      <Router>
+      <Router basename="/newfeed">
         <Routes>
           <Route 
             path="/" 
-            element={<Navigate to="/newfeed" replace />} 
+            element={<CreateFeedForm webApp={telegramWebApp} />} 
           />
           <Route 
-            path="/newfeed" 
-            element={<CreateFeedForm webApp={telegramWebApp} />} 
+            path="/subscription-payment" 
+            element={<UnitedSubscriptionApp />} 
+          />
+          <Route 
+            path="/subscription" 
+            element={<SubscriptionManager />} 
           />
         </Routes>
       </Router>

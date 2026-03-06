@@ -16,7 +16,10 @@ export const handleSubscriptionWebhook = async (payload) => {
         const user = await User.findOne({ telegramId: parseInt(telegramId) });
         if (!user) throw new Error('User not found');
 
-        await user.extendSubscription();
+        // Extract payment amount from the order data
+        const paymentAmount = data.total / 100; // Lemon Squeezy amounts are in cents
+
+        await user.extendSubscription(paymentAmount);
         return user;
     } catch (error) {
         console.error('Subscription webhook error:', error);

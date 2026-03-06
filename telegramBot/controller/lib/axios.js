@@ -43,6 +43,7 @@ const axiosInstance = {
           url: `${BASE_URL}/${method}`,
           data,
           timeout: 10000,
+          
           headers: {
             'Content-Type': 'application/json',
           },

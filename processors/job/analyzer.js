@@ -3,6 +3,8 @@ import { config } from 'dotenv';
 
 config();
 
+const GROQ_MODEL = process.env.GROQ_MODEL_NAME || 'llama-3.3-70b-versatile';
+
 let groq;
 try {
     groq = new Groq({ apiKey: process.env.GROQ_API_KEY });
@@ -50,28 +52,29 @@ export async function analyzeJobWithAI(job) {
         }));
 
         const prompt = `
-You are UPGenie — an expert Upwork analyst. In under 50 words, return only these sections when you have high‑confidence data; skip any you can’t extract:
+UPGenie Analysis - Be extremely concise. Only include sections where you can extract accurate, high-confidence data from client history and freelancer feedback. Skip any section entirely if data is unknown, speculative, or not found. Do not output phrases like 'Not available', 'N/A', or 'unknown'.
 
-1. 👑 CLIENT NAME: Exact name from feedback in [CLIENT HISTORY]  
-2. 🎯 COMPETITORS: Top freelancer(s) on similar jobs (name, rating, title)  
-3. 💡 KEY STRATEGY: 1–2 razor‑sharp tips tied to skills/questions  
-4. ⚠️ RISKS: Real red flags (budget, scope, client behavior)  
+Only include the following headings if you have real data for them:
+👑 CLIENT NAME
+🎯 COMPETITORS
+💡 KEY INSIGHTS
+⚠️ RISKS
+🏆 WIN STRATEGY
+✍️ PROPOSAL
 
-If neither CLIENT NAME nor COMPETITORS applies, give one 🔍 SUMMARY: 2–3 sentences on job value/potential.
+If none of the above headings can be populated, provide a 🔍 SUMMARY: 1-2 sentences on job potential based on available data.
 
-[JOB INFO]  
-Title: ${job.title}  
-${job.description}  
-Skills: ${job.skills?.join(', ')}  
-Questions: ${projectInfo.screeningQuestions?.join('\n')}
+[JOB INFO]
+Title: ${job.title}
+Description: ${job.description.substring(0, 200)}...
+Skills: ${job.skills?.join(', ')}
+Questions: ${projectInfo.screeningQuestions?.slice(0, 3).join('; ')}
 
-[CLIENT DATA]  
-• Rating: ${clientInfo.rating} | Spent: ${clientInfo.spent} | Verified: ${clientInfo.verified}  
-• Location: ${clientInfo.location} | Hire Rate: ${clientInfo.hireRate}%  
-• Hires: ${clientInfo.hires} | Active: ${clientInfo.activeHires} | Open: ${clientInfo.openJobs}  
-• Reviews: ${clientInfo.reviews}
+[CLIENT DATA]
+Rating: ${clientInfo.rating} | Spent: ${clientInfo.spent} | Hire Rate: ${clientInfo.hireRate}%
+Hires: ${clientInfo.hires} | Reviews: ${clientInfo.reviews}
 
-[CLIENT HISTORY]  
+[CLIENT HISTORY]
 ${JSON.stringify(formattedHistory, null, 0)}
 `.trim();
 
@@ -80,16 +83,16 @@ ${JSON.stringify(formattedHistory, null, 0)}
             messages: [
                 {
                     role: "system",
-                    content: "You are UPGenie – an expert Upwork job analyzer with deep experience reviewing thousands of job posts. Your job is to provide powerful, structured insights using clear emoji-labeled sections. Be sharp, specific, and data-driven. Focus on what truly matters to freelancers: client behavior, job potential, competition, red flags, and winning tips. Make it concise, engaging, and high-impact."
+                    content: "You are UPGenie – an expert Upwork job analyzer. Be extremely concise. Focus on critical insights from client history and freelancer feedback. Provide sharp, data-driven analysis with no fluff. Use clear emoji-labeled sections."
                 },
                 {
                     role: "user",
                     content: prompt
                 }
             ],
-            model: "llama-3.1-8b-instant",
-            temperature: 0.3,
-            max_tokens: 800
+            model: GROQ_MODEL,
+            temperature: 0.0,
+            max_tokens: 600
         });
 
         const analysis = completion.choices[0]?.message?.content;
@@ -105,8 +108,11 @@ ${JSON.stringify(formattedHistory, null, 0)}
 
 function sanitizeResponse(text) {
     return text
-        .replace(/\*\*/g, '')
-        .replace(/```[^`]*```/g, '')
-        .replace(/^\s*[\r\n]/gm, '')
+        .replace(/\*\*/g, '')                    // remove markdown bold
+        .replace(/```[^`]*```/g, '')               // strip code blocks
+        .split('\n')                              // drop empty or placeholder lines
+        .map(l => l.trim())
+        .filter(l => l && !/Not available|N\/A|nan/i.test(l))
+        .join('\n')
         .trim();
 }

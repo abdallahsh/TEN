@@ -18,7 +18,7 @@ const feedSchema = new mongoose.Schema({
         type: Boolean,
         default: true
     },
-    isSubscriping : { 
+    isSubscribing : { 
         type: Boolean,
         default: true
     },
@@ -48,7 +48,7 @@ const feedSchema = new mongoose.Schema({
 }, { timestamps: true });
 
 // Add compound index for active and subscribing feeds
-feedSchema.index({ isActive: 1, isSubscriping: 1 });
+feedSchema.index({ isActive: 1, isSubscribing: 1 });
 
 const Feed = mongoose.model("Feed", feedSchema);
 export default Feed;

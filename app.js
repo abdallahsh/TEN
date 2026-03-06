@@ -9,12 +9,14 @@ import { JobProcessor } from './processors/job/processor.js';
 import { cache } from './utils/redis.cache.js';
 
 import userRouter from "./routes/user.routes.js";
+import bonusRouter from "./routes/bonus.routes.js";
 import { handler } from "./telegramBot/controller/index.js";
 import { processorService } from './processors/index.js';
 import { notificationService } from './notifier/index.js';
 import { subscriptionWorkflow } from './workflows/subscriptions.workflow.js';
 import feedRoutes from './server/routes/api/v1/feeds.js';
 import webhookRouter from "./routes/webhook.routes.js";
+import subscriptionRouter from "./subscriptions/routes/subscriptionRoutes.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -50,7 +52,12 @@ app.use(express.static(path.join(__dirname, 'client/dist'), {
 
 // API routes
 app.use("/api/v1/users", userRouter);
+app.use("/api/v1/bonus", bonusRouter);
 app.use("/api/v1/feeds", feedRoutes); // Keep only this one
+app.use("/api/subscriptions", (req, res, next) => {
+    console.log('Subscription route hit:', req.method, req.path);
+    next();
+}, subscriptionRouter);
 // app.use("/api/v1/feeds", feedRouter); // Remove or comment out this line
 
 // Add webhook routes
@@ -58,7 +65,12 @@ app.use("/webhooks", webhookRouter);
 
 // Handle Telegram bot webhook
 app.post("/", (req, res) => {
-  handler(req).then(result => res.send(result));
+  handler(req).then(result => {
+    res.status(result.statusCode).send(result.body);
+  }).catch(error => {
+    console.error("Handler error:", error);
+    res.status(500).send('Internal server error');
+  });
 });
 
 // Serve index.html for all other routes
@@ -108,6 +120,18 @@ const startServer = async () => {
 };
 
 // Handle graceful shutdown
+// Handle uncaught exceptions
+process.on('uncaughtException', (error) => {
+    console.error('Uncaught Exception:', error);
+    process.exit(1);
+});
+
+// Handle unhandled promise rejections
+process.on('unhandledRejection', (reason, promise) => {
+    console.error('Unhandled Rejection at:', promise, 'reason:', reason);
+    process.exit(1);
+});
+
 process.on('SIGINT', async () => {
     console.log('Shutting down...');
     processorService.stop();

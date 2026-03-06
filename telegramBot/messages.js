@@ -1,16 +1,17 @@
 export const MESSAGES = {
     HELP: `💬 Live support
-Ask for help in the chat: @upgenie_demo
+Ask for help in the chat: https://t.me/depi2024
 Message the creator: @help4yo
 
 ⚙️ Available commands
 – /newfeed - create a new feed
 – /feeds - manage your feeds
 – /subscription - subscribe or check your subscription status
+- /wallet - view your wallet balance and transaction history
 
 ✅ Subscribe to changelog
 https://t.me/+N1emwsPZ7soxOGQ0
-Follow this channel to see the latest changes, discuss the updates and share your feedback: @upgenie_demo`,
+Follow this channel to see the latest changes, discuss the updates and share your feedback: @help4yo`,
 
     WELCOME: `👋 Welcome to UpGenie – Your Smart Upwork Job Assistant!
 In the past 24 hours, we’ve delivered 7,680+ real-time job notifications to our users.
@@ -20,18 +21,20 @@ In the past 24 hours, we’ve delivered 7,680+ real-time job notifications to ou
 🤖 AI-powered analysis of job posts and client profiles
 💡 Smart insights to help you bid better and win more
 
-🆓 Enjoy 10 days of free usage after your first job alert. After that, it’s just $4.99/month to stay ahead.
+🆓 Enjoy unlimited free usage with 5 job notifications per day. Upgrade to premium for unlimited notifications and create up to 5 feeds.
 
 How to use:
 1️⃣ Use /newfeed to create your personalized feed
 2️⃣ Start receiving fresh jobs instantly — no old listings
 3️⃣ Use /feeds to view, edit, or delete feeds
 4️⃣ Use /subscription to manage your plan
-5️⃣ Need help? Use /help anytime
+5️⃣ Use /wallet to view your wallet balance and transaction history
+6️⃣ Need help? Use /help anytime
+    
 
-📢 Stay updated: @upgenie_updates
-💬 Support chat: @upgenie_support
-👨‍💻 Contact admin: [@youradminhandle]
+📢 Stay updated: https://t.me/+N1emwsPZ7soxOGQ0
+💬 Support chat: https://t.me/depi2024
+👨‍💻 Contact admin: [@help4yo]
 
 ✨ Let UpGenie help you land your next big gig!`,
 
@@ -60,6 +63,13 @@ How to use:
                 ? `\n- ❌ Excluded: ${feed.jobFilter.excludedSkills.join(', ')}`
                 : '';
 
+            const includeKeywords = feed.jobFilter?.includeKeywords?.length
+                ? `\n- ✅ Include: ${feed.jobFilter.includeKeywords.join(', ')}`
+                : '';
+            const excludeKeywords = feed.jobFilter?.excludeKeywords?.length
+                ? `\n- ❌ Exclude: ${feed.jobFilter.excludeKeywords.join(', ')}`
+                : '';
+
             const client = feed.jobFilter?.clientPreferences || {};
 
             return `${feed.titlePrefix} ${feed.title}
@@ -79,7 +89,9 @@ ${status}${feed.aiEnabled ? ' | 🤖 AI Enabled' : ''}
 🔑 Skills
 - Required: ${requiredSkills}${excludedSkills}
 
-👥 Client Requirements
+� Keywords${includeKeywords}${excludeKeywords}
+
+�👥 Client Requirements
 - Payment Verified: ${client.paymentVerified ? '✅' : '❌'}
 - Min Rating: "${client.minRating || 'Any'}"
 - Min Spent: "$${client.minTotalSpent || 0}"
@@ -90,10 +102,10 @@ ${status}${feed.aiEnabled ? ' | 🤖 AI Enabled' : ''}
     },
 
     SUBSCRIPTION: {
-        TRIAL: (daysLeft) => `🎉 Trial Period
-${daysLeft} days remaining in your 10-day free trial.
+        TRIAL: () => `🆓 Free Plan
+You're on our free plan with 5 job notifications per day.
 
-You can use all features during this period. After trial ends, you'll need to subscribe for $4.99/month (30 days).`,
+Upgrade to premium for unlimited notifications and keep getting the best opportunities.`,
 
         PAID: (endDate) => `✅ Active Subscription
 Your current subscription ends on ${endDate.toLocaleDateString()}.
@@ -105,6 +117,10 @@ Remember to renew before expiration to maintain uninterrupted service.`,
 Your feeds will continue to be saved but won't receive new job notifications until you reactivate your subscription.
 
 Subscribe for $4.99 to get 30 days of full access. Click the button below to subscribe.`
+    },
+    WALLET: {
+        NOT_SUBSCRIBED: `🔒 Wallet Beta - Subscription Required\n\nThe UpGenie Wallet is currently in a closed beta. Please subscribe first to join the wallet waiting list. Use /subscription to subscribe or check your plan.`,
+        COMING_SOON: `💼 UpGenie Wallet - Coming Soon\n\nThanks for your interest! The UpGenie Wallet (for buying connects) is coming soon. Stay tuned — we'll notify subscribed users when the beta opens.`
     }
 };
 
@@ -152,13 +168,13 @@ export const KEYBOARDS = {
 
     SUBSCRIPTION: (telegramId) => ({
         inline_keyboard: [
-            [{ 
-                text: "💳 Subscribe for $4.99/month", 
-                url: `${process.env.LEMON_SQUEEZY_CHECKOUT_URL}?checkout[custom][telegram_id]=${telegramId}` 
+            [{
+                text: "🔧 Manage Subscription",
+                callback_data: "back_to_subscription"
             }],
-            [{ 
-                text: "🔄 Check Subscription", 
-                callback_data: "check_subscription" 
+            [{
+                text: "🔄 Check Subscription",
+                callback_data: "check_subscription"
             }]
         ]
     }),
